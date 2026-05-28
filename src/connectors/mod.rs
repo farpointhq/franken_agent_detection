@@ -16,6 +16,7 @@ pub mod copilot_cli;
 pub mod crush;
 #[cfg(feature = "cursor")]
 pub mod cursor;
+pub mod fabric;
 pub mod factory;
 pub mod gemini;
 #[cfg(feature = "goose")]
@@ -211,6 +212,7 @@ pub fn get_connector_factories() -> Vec<(&'static str, fn() -> Box<dyn Connector
         }),
         ("clawdbot", || Box::new(clawdbot::ClawdbotConnector::new())),
         ("vibe", || Box::new(vibe::VibeConnector::new())),
+        ("fabric", || Box::new(fabric::FabricConnector::new())),
         ("amp", || Box::new(amp::AmpConnector::new())),
         ("aider", || Box::new(aider::AiderConnector::new())),
         ("pi_agent", || Box::new(pi_agent::PiAgentConnector::new())),
