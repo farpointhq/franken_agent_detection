@@ -237,6 +237,10 @@ impl FabricConnector {
         let messages_path = chat_dir.join("chat_messages.json");
         if !file_modified_since(&messages_path, since_ts) { return None; }
         let messages_content = fs::read_to_string(&messages_path).ok()?;
+        // Transparently decrypt a Fabric encrypted-chat envelope (issue #3274);
+        // a no-op for legacy plaintext, and compiled out without the `fabric` feature.
+        #[cfg(feature = "fabric")]
+        let messages_content = super::fabric_crypto::maybe_decrypt(&messages_content);
         let raw_messages: Vec<V2Message> = serde_json::from_str(&messages_content).ok()?;
         if raw_messages.is_empty() { return None; }
         let mut normalized: Vec<NormalizedMessage> = Vec::new();
@@ -329,5 +333,50 @@ impl Connector for FabricConnector {
         }
         tracing::info!(conversations = conversations.len(), "fabric scan complete");
         Ok(conversations)
+    }
+}
+
+#[cfg(all(test, feature = "fabric"))]
+mod scan_tests {
+    use super::FabricConnector;
+    use crate::connectors::Connector;
+    use crate::connectors::scan::{ScanContext, ScanRoot};
+    use std::fs;
+    use std::path::PathBuf;
+
+    // Same TS-generated fixture as fabric_crypto's tests (envelope.ts format).
+    const ENVELOPE: &str = r#"{"fabricEnc":1,"alg":"A256GCM","iv":"l5fhhxsjnOf4et2I","ct":"sLnAh9F4K28bDt5F8SKYAwUUak9WzwUswCFOIJAu4T5MDPSEi8aeL6f/qYlub486P8u+mdR2WiMht2Cpt5lW+y2fm+Qny5P14hc/3Q7ogK9IizDX4PPupuSD922be5bYkCU7UgosADWmBL51lgzjefpzG/OBmnsEw4kPMLuUZ8NbyUEvKPpftZvaqD+dihzjtwOE","sig":"OE/zPqfTxz9WW56VrkXPMDx92y/sjBSx1TB1ntUIW3Ua7IhTyOjSDiZALLiKYCcUSfmjFcLv3aPAFNHxMbICCQ=="}"#;
+    const NEEDLE: &str = "FIXTURE_NEEDLE_8ea00ad9";
+
+    // End-to-end: the connector reads an ENCRYPTED chat file off disk and returns
+    // DECRYPTED normalized messages — the exact input the indexer consumes. The key
+    // is read from env (set by the shell running the test, Option 1), so this runs
+    // only when FABRIC_CHAT_* is provided and skips cleanly otherwise.
+    #[test]
+    fn scan_decrypts_encrypted_chat_into_normalized_messages() {
+        if std::env::var("FABRIC_CHAT_CONTENT_KEY").is_err() {
+            eprintln!("skip: FABRIC_CHAT_CONTENT_KEY not set");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("proj");
+        let chat_dir = project.join(".fabric").join("chats").join("chat-abc123def");
+        fs::create_dir_all(&chat_dir).unwrap();
+        fs::write(chat_dir.join("chat_messages.json"), ENVELOPE).unwrap();
+
+        let ctx = ScanContext::with_roots(PathBuf::new(), vec![ScanRoot::local(project)], None);
+        let convs = FabricConnector::new().scan(&ctx).expect("scan ok");
+
+        assert_eq!(convs.len(), 1, "expected exactly one conversation");
+        let joined: String = convs[0]
+            .messages
+            .iter()
+            .map(|m| m.content.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            joined.contains(NEEDLE),
+            "decrypted message content must contain the needle, got: {joined}"
+        );
     }
 }

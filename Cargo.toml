@@ -32,6 +32,9 @@ urlencoding = { version = "2", optional = true }
 aes-gcm = { version = "0.10", optional = true }
 base64 = { version = "0.22", optional = true }
 
+# --- Optional: Fabric encrypted-chat signature verification (issue #3274) ---
+ed25519-dalek = { version = "2", optional = true }
+
 # --- Optional: SQLite-backed session databases ---
 frankensqlite = { version = "*", git = "https://github.com/Dicklesworthstone/frankensqlite", rev = "bf1c9682", package = "fsqlite", optional = true }
 
@@ -49,6 +52,8 @@ connectors = [
 ]
 # ChatGPT: AES-256-GCM decryption for v2/v3 encrypted conversations
 chatgpt = ["connectors", "dep:aes-gcm", "dep:base64"]
+# Fabric: AES-256-GCM + Ed25519 decryption for encrypted chat files (issue #3274)
+fabric = ["connectors", "dep:aes-gcm", "dep:base64", "dep:ed25519-dalek"]
 # Cursor: SQLite database access for state.vscdb
 cursor = ["connectors", "dep:frankensqlite", "dep:urlencoding"]
 # OpenCode: SQLite database access for v1.2+ opencode.db
@@ -60,7 +65,7 @@ hermes = ["connectors", "dep:frankensqlite", "dep:urlencoding"]
 # Crush: SQLite database access for Charm's Crush agent
 crush = ["connectors", "dep:frankensqlite"]
 # All connectors enabled
-all-connectors = ["connectors", "chatgpt", "cursor", "opencode", "goose", "hermes", "crush"]
+all-connectors = ["connectors", "chatgpt", "fabric", "cursor", "opencode", "goose", "hermes", "crush"]
 
 [dev-dependencies]
 tempfile = "3"

@@ -17,6 +17,8 @@ pub mod crush;
 #[cfg(feature = "cursor")]
 pub mod cursor;
 pub mod fabric;
+#[cfg(feature = "fabric")]
+mod fabric_crypto;
 pub mod factory;
 pub mod gemini;
 #[cfg(feature = "goose")]
